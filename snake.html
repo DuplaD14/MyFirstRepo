@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Snake játék</title>
+<meta name="claude:search" content="Klasszikus kígyós játék a böngészőben: a kígyót nyilakkal, WASD-vel, húzással vagy gombokkal irányítod, almát eszel, nősz és gyorsulsz. Dzsungelzöld pálya, sárga kígyó szemekkel, piros alma, pontszám és rekord. Snake, kígyó, arcade játék.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#1f5e3f,#0c2419);--shell:light-dark(#f4d35e,#d9b53f);--ink:#fff8e1;--dark:#13281d;--acc:#e63946}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;display:grid;place-items:center;padding:16px;overflow-x:clip}
+main{width:min(100%,560px)}
+h1{font-size:clamp(32px,7vw,48px);line-height:1.05;margin:0 0 12px;font-weight:800}
+.shell{background:var(--shell);border-radius:28px;padding:16px;box-shadow:0 14px 0 #0003}
+.bar{display:flex;justify-content:space-between;gap:12px;color:var(--dark);font-weight:800;font-size:18px;padding:0 6px 10px}
+.wrap{position:relative;border-radius:14px;overflow:hidden;border:4px solid var(--dark)}
+canvas{display:block;width:100%;aspect-ratio:1;touch-action:none}
+.over{position:absolute;inset:0;display:grid;place-content:center;gap:10px;text-align:center;background:#13281dcc;padding:16px}
+.over[hidden]{display:none}
+.over b{font-size:clamp(26px,6vw,40px);line-height:1.1}
+button{font:800 17px Rubik,sans-serif;border:0;border-radius:12px;background:var(--acc);color:#fff;min-height:48px;padding:0 22px;cursor:pointer}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.pad{display:grid;grid-template-columns:repeat(3,64px);gap:8px;justify-content:center;margin-top:14px}
+.pad button{background:var(--dark);padding:0;font-size:22px}
+.pad .u{grid-column:2}.pad .l{grid-column:1;grid-row:2}.pad .d{grid-column:2;grid-row:2}.pad .r{grid-column:3;grid-row:2}
+p.help{margin:14px 0 0;font-size:15px;opacity:.9}
+</style>
+</head>
+<body>
+<main>
+<h1>Snake</h1>
+<div class="shell">
+  <div class="bar"><span>Pont: <span id="score">0</span></span><span>Rekord: <span id="best">0</span></span></div>
+  <div class="wrap">
+    <canvas id="c" width="600" height="600" aria-label="Játéktér"></canvas>
+    <div class="over" id="over">
+      <b id="msg">Készen állsz?</b>
+      <span id="sub">Edd meg az almákat, ne harapj magadba!</span>
+      <div><button id="start">Indítás</button></div>
+    </div>
+  </div>
+  <div class="pad" aria-label="Irányítás">
+    <button class="u" data-d="0,-1" aria-label="Fel">▲</button>
+    <button class="l" data-d="-1,0" aria-label="Balra">◀</button>
+    <button class="d" data-d="0,1" aria-label="Le">▼</button>
+    <button class="r" data-d="1,0" aria-label="Jobbra">▶</button>
+  </div>
+</div>
+<p class="help">Irányítás: nyilak vagy WASD, telefonon húzás vagy a gombok. Szóköz: szünet.</p>
+</main>
+<script>
+{
+const N=20,cv=document.getElementById('c'),g=cv.getContext('2d'),S=cv.width/N;
+const $=i=>document.getElementById(i),over=$('over');
+let snake,dir,next,food,score,best=0,speed,timer=null,running=false,paused=false;
+try{best=+localStorage.getItem('snake-best')||0}catch(e){}
+$('best').textContent=best;
+
+function reset(){
+  snake=[{x:9,y:10},{x:8,y:10},{x:7,y:10}];dir={x:1,y:0};next=dir;score=0;speed=140;
+  $('score').textContent=0;placeFood();
+}
+function placeFood(){
+  do{food={x:Math.random()*N|0,y:Math.random()*N|0}}while(snake.some(s=>s.x===food.x&&s.y===food.y));
+}
+function setDir(x,y){
+  if(!running||paused)return;
+  if(x===-dir.x&&y===-dir.y)return;
+  next={x,y};
+}
+function loop(){
+  timer=setTimeout(()=>{step();draw();if(running)loop()},speed);
+}
+function step(){
+  if(paused)return;
+  dir=next;
+  const h={x:snake[0].x+dir.x,y:snake[0].y+dir.y};
+  const eat=h.x===food.x&&h.y===food.y;
+  const body=eat?snake:snake.slice(0,-1);
+  if(h.x<0||h.y<0||h.x>=N||h.y>=N||body.some(s=>s.x===h.x&&s.y===h.y))return end();
+  snake.unshift(h);
+  if(eat){score++;$('score').textContent=score;speed=Math.max(60,speed-4);placeFood()}
+  else snake.pop();
+}
+function end(){
+  running=false;
+  if(score>best){best=score;$('best').textContent=best;try{localStorage.setItem('snake-best',best)}catch(e){}}
+  $('msg').textContent='Vége a játéknak!';
+  $('sub').textContent=`Pontszám: ${score}`;
+  $('start').textContent='Újra';
+  over.hidden=false;
+}
+function start(){
+  clearTimeout(timer);reset();running=true;paused=false;over.hidden=true;draw();loop();cv.focus?.();
+}
+function togglePause(){
+  if(!running)return;
+  paused=!paused;
+  $('msg').textContent='Szünet';$('sub').textContent='Szóközzel folytathatod';
+  $('start').textContent='Folytatás';
+  over.hidden=!paused;
+}
+
+function rr(x,y,w,h,r){g.beginPath();g.roundRect(x,y,w,h,r);g.fill()}
+function draw(){
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){g.fillStyle=(x+y)%2?'#8bc34a':'#9ccc65';g.fillRect(x*S,y*S,S,S)}
+  // alma
+  const fx=food.x*S+S/2,fy=food.y*S+S/2;
+  g.fillStyle='#e63946';g.beginPath();g.arc(fx,fy+2,S*.38,0,7);g.fill();
+  g.fillStyle='#ffffff66';g.beginPath();g.arc(fx-S*.13,fy-S*.05,S*.09,0,7);g.fill();
+  g.strokeStyle='#5d4037';g.lineWidth=3;g.beginPath();g.moveTo(fx,fy-S*.25);g.lineTo(fx+2,fy-S*.45);g.stroke();
+  g.fillStyle='#2e7d32';g.beginPath();g.ellipse(fx+S*.14,fy-S*.38,S*.13,S*.06,-.5,0,7);g.fill();
+  // kígyó
+  snake.forEach((s,i)=>{
+    g.fillStyle=i===0?'#f9a825':(i%2?'#fbc02d':'#fdd835');
+    rr(s.x*S+2,s.y*S+2,S-4,S-4,i===0?S*.4:S*.28);
+  });
+  const h=snake[0],cx=h.x*S+S/2,cy=h.y*S+S/2,px=-dir.y,py=dir.x;
+  for(const k of[-1,1]){
+    const ex=cx+dir.x*S*.12+px*k*S*.2,ey=cy+dir.y*S*.12+py*k*S*.2;
+    g.fillStyle='#fff';g.beginPath();g.arc(ex,ey,S*.13,0,7);g.fill();
+    g.fillStyle='#13281d';g.beginPath();g.arc(ex+dir.x*3,ey+dir.y*3,S*.065,0,7);g.fill();
+  }
+  if(running&&!paused&&score>=0){
+    g.strokeStyle='#c62828';g.lineWidth=3;
+    const tx=cx+dir.x*S*.5,ty=cy+dir.y*S*.5;
+    g.beginPath();g.moveTo(tx,ty);g.lineTo(tx+dir.x*S*.2,ty+dir.y*S*.2);g.stroke();
+  }
+}
+
+const keys={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]};
+addEventListener('keydown',e=>{
+  const k=keys[e.key.length===1?e.key.toLowerCase():e.key];
+  if(k){e.preventDefault();setDir(...k)}
+  else if(e.key===' '){e.preventDefault();running?togglePause():start()}
+  else if(e.key==='Enter'&&!running)start();
+});
+$('start').addEventListener('click',()=>paused?togglePause():start());
+document.querySelectorAll('.pad button').forEach(b=>b.addEventListener('click',()=>setDir(...b.dataset.d.split(',').map(Number))));
+let t0=null;
+cv.addEventListener('pointerdown',e=>{t0={x:e.clientX,y:e.clientY}});
+cv.addEventListener('pointerup',e=>{
+  if(!t0)return;const dx=e.clientX-t0.x,dy=e.clientY-t0.y;t0=null;
+  if(Math.max(Math.abs(dx),Math.abs(dy))<20)return;
+  Math.abs(dx)>Math.abs(dy)?setDir(Math.sign(dx),0):setDir(0,Math.sign(dy));
+});
+reset();draw();
+}
+</script>
+</body>
+</html>
